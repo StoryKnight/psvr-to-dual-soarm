@@ -1,0 +1,2 @@
+so101_new_calib.urdf is from TheRobotStudio/SO-ARM100 Simulation/SO101, Apache-2.0.
+Visual and collision mesh tags were removed so Placo can load the kinematic chain without the STL assets.

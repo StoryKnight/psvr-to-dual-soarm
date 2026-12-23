@@ -1,0 +1,65 @@
+{
+  "controller_type": "playstation_vr2_sense",
+  "name": "PSVR2 Sense teleop bindings",
+  "description": "L2/R2 triggers, L1/R1 clutch, Create/Options menu",
+  "bindings": {
+    "/actions/teleop": {
+      "sources": [
+        {
+          "path": "/user/hand/left/input/l2",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/teleop/in/left_trigger"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/r2",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/teleop/in/right_trigger"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/l1",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/teleop/in/left_grip"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/r1",
+          "mode": "trigger",
+          "inputs": {
+            "pull": {
+              "output": "/actions/teleop/in/right_grip"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/left/input/create",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/teleop/in/left_menu"
+            }
+          }
+        },
+        {
+          "path": "/user/hand/right/input/options",
+          "mode": "button",
+          "inputs": {
+            "click": {
+              "output": "/actions/teleop/in/right_menu"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

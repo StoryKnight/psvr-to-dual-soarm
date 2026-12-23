@@ -1,0 +1,5 @@
+openvr==2.18.401
+numpy
+scipy
+pillow
+pre-commit

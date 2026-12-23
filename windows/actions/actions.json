@@ -1,0 +1,62 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "playstation_vr2_sense",
+      "binding_url": "binding_playstation_vr2_sense.json"
+    },
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "binding_oculus_touch.json"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/teleop/in/left_trigger",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/teleop/in/right_trigger",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/teleop/in/left_grip",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/teleop/in/right_grip",
+      "type": "vector1",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/teleop/in/left_menu",
+      "type": "boolean",
+      "requirement": "optional"
+    },
+    {
+      "name": "/actions/teleop/in/right_menu",
+      "type": "boolean",
+      "requirement": "optional"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/teleop",
+      "usage": "leftright"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/teleop": "PSVR2 Teleop",
+      "/actions/teleop/in/left_trigger": "Left Trigger",
+      "/actions/teleop/in/right_trigger": "Right Trigger",
+      "/actions/teleop/in/left_grip": "Left Grip",
+      "/actions/teleop/in/right_grip": "Right Grip",
+      "/actions/teleop/in/left_menu": "Left Menu",
+      "/actions/teleop/in/right_menu": "Right Menu"
+    }
+  ]
+}

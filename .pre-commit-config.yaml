@@ -1,0 +1,6 @@
+repos:
+  # 1. Secrets detection (fast, blocks leaked tokens/keys)
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.2
+    hooks:
+      - id: gitleaks
