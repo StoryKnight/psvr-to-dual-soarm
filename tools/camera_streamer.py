@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import argparse
 import io
+import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -27,19 +29,35 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--right-wrist", help="Right wrist camera index or path")
     parser.add_argument("--test-pattern", action="store_true", help="Serve generated frames instead of hardware cameras")
     parser.add_argument("--list", action="store_true", help="List OpenCV camera indices and exit")
-    parser.add_argument("--fps", type=int, default=20)
+    parser.add_argument("--fps", type=int, default=15)
+    parser.add_argument("--width", type=int, default=640)
+    parser.add_argument("--height", type=int, default=480)
     return parser.parse_args()
 
 
-def list_cameras(max_index: int = 10) -> list[int]:
+def camera_backend() -> int:
     import cv2
 
+    return cv2.CAP_V4L2 if sys.platform.startswith("linux") else cv2.CAP_ANY
+
+
+def open_capture(source: int | str):
+    import cv2
+
+    capture = cv2.VideoCapture(source, camera_backend())
+    if not capture.isOpened():
+        capture.release()
+        capture = cv2.VideoCapture(source)
+    return capture
+
+
+def list_cameras(max_index: int = 10) -> list[int]:
     found = []
     for index in range(max_index):
-        capture = cv2.VideoCapture(index)
+        capture = open_capture(index)
         if capture.isOpened():
             found.append(index)
-            capture.release()
+        capture.release()
     return found
 
 
@@ -61,21 +79,76 @@ def resolve_sources(args: argparse.Namespace) -> tuple[list[str], list[str], boo
     return list(args.camera), names, False
 
 
+def placeholder_jpeg(label: str, width: int = 640, height: int = 360) -> bytes:
+    image = Image.new("RGB", (width, height), (16, 20, 24))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((12, 12, width - 12, height - 12), outline=(80, 180, 255), width=3)
+    draw.text((24, 24), f"{label}\nwaiting for camera", fill=(230, 230, 230), font=ImageFont.load_default())
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=70)
+    return buffer.getvalue()
+
+
+def configure_capture(capture, width: int, height: int, fps: int) -> None:
+    import cv2
+
+    capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    capture.set(cv2.CAP_PROP_FPS, fps)
+    capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+
+
+def warmup_capture(capture, attempts: int = 12) -> bool:
+    for _ in range(attempts):
+        ok, frame = capture.read()
+        if ok and frame is not None:
+            return True
+        time.sleep(0.05)
+    return False
+
+
 class FrameSource:
-    def __init__(self, cameras: list[str], names: list[str], test_pattern: bool, fps: int) -> None:
+    def __init__(
+        self,
+        cameras: list[str],
+        names: list[str],
+        test_pattern: bool,
+        fps: int,
+        width: int = 640,
+        height: int = 480,
+    ) -> None:
         self.fps = max(fps, 1)
+        self.width = width
+        self.height = height
         self.test_pattern = test_pattern or not cameras
         self.names = names or list(DEFAULT_VIEWS)
         self.captures = []
+        self._latest: list[bytes | None] = [None] * len(self.names)
+        self._locks = [threading.Lock() for _ in self.names]
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
         if not self.test_pattern:
             import cv2
 
-            for camera in cameras:
-                source: int | str = int(camera) if camera.isdigit() else camera
-                capture = cv2.VideoCapture(source)
+            for name, camera in zip(self.names, cameras, strict=True):
+                source: int | str = int(camera) if str(camera).isdigit() else camera
+                capture = open_capture(source)
                 if not capture.isOpened():
-                    raise RuntimeError(f"Unable to open camera {camera}")
+                    raise RuntimeError(f"Unable to open camera {camera} for {name}")
+                configure_capture(capture, self.width, self.height, self.fps)
+                warmed = warmup_capture(capture)
+                actual_w = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+                actual_h = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                print(
+                    f"{name}: opened camera {camera} at {actual_w}x{actual_h}"
+                    f"{'' if warmed else ' (no warmup frame yet)'}"
+                )
                 self.captures.append(capture)
+            for index in range(len(self.captures)):
+                thread = threading.Thread(target=self._grab_loop, args=(index,), daemon=True)
+                thread.start()
+                self._threads.append(thread)
 
     def jpeg(self, name: str) -> bytes:
         if self.test_pattern:
@@ -86,16 +159,36 @@ class FrameSource:
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=70)
             return buffer.getvalue()
+        index = self.names.index(name)
+        latest = self._latest[index]
+        if latest is not None:
+            return latest
+        return placeholder_jpeg(name, self.width, self.height)
+
+    def close(self) -> None:
+        self._stop.set()
+        for thread in self._threads:
+            thread.join(timeout=1.0)
+        for capture in self.captures:
+            capture.release()
+        self.captures.clear()
+        self._threads.clear()
+
+    def _grab_loop(self, index: int) -> None:
         import cv2
 
-        index = self.names.index(name)
-        ok, frame = self.captures[index].read()
-        if not ok:
-            raise RuntimeError(f"Camera {name} returned no frame")
-        ok, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
-        if not ok:
-            raise RuntimeError(f"Failed to encode camera {name}")
-        return encoded.tobytes()
+        period = 1.0 / self.fps
+        while not self._stop.is_set():
+            started = time.perf_counter()
+            with self._locks[index]:
+                ok, frame = self.captures[index].read()
+            if ok and frame is not None:
+                encoded_ok, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
+                if encoded_ok:
+                    self._latest[index] = encoded.tobytes()
+            sleep_s = period - (time.perf_counter() - started)
+            if sleep_s > 0:
+                time.sleep(sleep_s)
 
 
 def make_handler(source: FrameSource):
@@ -146,7 +239,14 @@ def main() -> int:
             print(index)
         return 0
     cameras, names, test_pattern = resolve_sources(args)
-    source = FrameSource(cameras, names, test_pattern or args.test_pattern, args.fps)
+    source = FrameSource(
+        cameras,
+        names,
+        test_pattern or args.test_pattern,
+        args.fps,
+        width=args.width,
+        height=args.height,
+    )
     server = ThreadingHTTPServer((args.host, args.port), make_handler(source))
     print(f"MJPEG streams on http://{args.host}:{args.port}/cams")
     for name in source.names:
@@ -157,8 +257,7 @@ def main() -> int:
         print("\nStreamer stopped")
     finally:
         server.server_close()
-        for capture in source.captures:
-            capture.release()
+        source.close()
     return 0
 
 

@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "windows"))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from camera_streamer import DEFAULT_VIEWS, resolve_sources
+from camera_streamer import DEFAULT_VIEWS, FrameSource, placeholder_jpeg, resolve_sources
 from camera_viewer import VIEW_TITLES, stream_url
 
 
@@ -44,3 +44,19 @@ def test_test_pattern_defaults_to_three_views():
     assert cameras == []
     assert names == ["overhead", "left_wrist", "right_wrist"]
     assert test_pattern is True
+
+
+def test_placeholder_jpeg_starts_with_jpeg_marker():
+    payload = placeholder_jpeg("overhead")
+    assert payload[:2] == b"\xff\xd8"
+
+
+def test_hardware_source_serves_placeholder_until_first_frame():
+    source = FrameSource.__new__(FrameSource)
+    source.test_pattern = False
+    source.names = ["overhead"]
+    source.width = 640
+    source.height = 480
+    source._latest = [None]
+    payload = source.jpeg("overhead")
+    assert payload[:2] == b"\xff\xd8"
