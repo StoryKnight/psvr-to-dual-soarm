@@ -99,6 +99,37 @@ def test_clutch_moves_when_grip_held():
     assert action["right_gripper.pos"] < rest["right_gripper.pos"]
 
 
+def test_stalled_step_clamps_joint_delta():
+    pipeline = BimanualPipeline(arms="left", prefer_placo=False, max_deg_per_sec=45.0, ema_alpha=1.0)
+    packet = {
+        "stale": False,
+        "left": {
+            "valid": True,
+            "pos": [0.0, 1.0, -0.3],
+            "quat_wxyz": [1.0, 0.0, 0.0, 0.0],
+            "trigger": 0.0,
+            "grip": 1.0,
+            "menu": False,
+        },
+        "right": {
+            "valid": False,
+            "pos": [0.0, 0.0, 0.0],
+            "quat_wxyz": [1.0, 0.0, 0.0, 0.0],
+            "trigger": 0.0,
+            "grip": 0.0,
+            "menu": False,
+        },
+    }
+    pipeline.step(packet)
+    before = pipeline.current_action()
+    time.sleep(0.2)
+    packet["left"]["pos"] = [0.0, 1.0, -0.5]
+    after = pipeline.step(packet)
+    max_delta = 45.0 * 0.05 + 1e-6
+    for key in ("shoulder_pan.pos", "shoulder_lift.pos", "elbow_flex.pos", "wrist_flex.pos", "wrist_roll.pos"):
+        assert abs(after[key] - before[key]) <= max_delta
+
+
 def test_watchdog_marks_stale():
     receiver = PoseReceiver(port=5565, watchdog_s=0.05)
     receiver.start()

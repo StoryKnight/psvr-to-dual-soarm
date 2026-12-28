@@ -59,7 +59,9 @@ class ArmClutch:
         if self.target_pos is None:
             self.target_pos = robot_pos.copy()
             self.target_rot = robot_rot
-        grip = float(hand.get("grip", 0.0)) >= self.grip_threshold
+        grip_value = float(hand.get("grip", 0.0))
+        release_threshold = max(0.0, self.grip_threshold - 0.15)
+        grip = grip_value >= (release_threshold if self.engaged else self.grip_threshold)
         valid = bool(hand.get("valid", False))
         if not valid or not grip:
             self.engaged = False

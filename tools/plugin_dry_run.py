@@ -21,6 +21,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--arms", choices=("left", "right", "both"), default="both")
     parser.add_argument("--duration", type=float, default=0.0)
     parser.add_argument("--prefer-placo", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--print-hz", type=float, default=5.0)
     return parser.parse_args()
 
 
@@ -31,23 +32,32 @@ def main() -> int:
     receiver.start()
     print(f"Dry-run listening on UDP {args.port}; IK backend={pipeline.kinematics[pipeline.sides[0]].backend_name}")
     start = time.perf_counter()
+    next_print = start
+    print_period = 1.0 / max(args.print_hz, 0.1)
     try:
         while True:
             packet = receiver.latest()
             action = pipeline.step(packet)
-            stale = None if packet is None else packet.get("stale")
-            left = {} if packet is None else packet.get("left", {})
-            right = {} if packet is None else packet.get("right", {})
-            preview = " ".join(f"{k}={v:.1f}" for k, v in action.items())
-            print(
-                f"stale={stale} "
-                f"L valid={left.get('valid')} grip={float(left.get('grip', 0.0)):.2f} "
-                f"R valid={right.get('valid')} grip={float(right.get('grip', 0.0)):.2f} "
-                f"{preview}"
-            )
-            if args.duration > 0 and (time.perf_counter() - start) >= args.duration:
+            now = time.perf_counter()
+            if now >= next_print:
+                stale = None if packet is None else packet.get("stale")
+                left = {} if packet is None else packet.get("left", {})
+                right = {} if packet is None else packet.get("right", {})
+                seq = None if packet is None else packet.get("seq")
+                age_s = None if packet is None else packet.get("age_s")
+                preview = " ".join(f"{k}={v:.1f}" for k, v in action.items())
+                age_txt = "none" if age_s is None else f"{float(age_s):.3f}s"
+                print(
+                    f"seq={seq} age={age_txt} stale={stale} "
+                    f"L valid={left.get('valid')} grip={float(left.get('grip', 0.0)):.2f} "
+                    f"R valid={right.get('valid')} grip={float(right.get('grip', 0.0)):.2f} "
+                    f"{preview}",
+                    flush=True,
+                )
+                next_print = now + print_period
+            if args.duration > 0 and (now - start) >= args.duration:
                 break
-            time.sleep(1 / 30)
+            time.sleep(1 / 60)
     except KeyboardInterrupt:
         print("\nDry-run stopped")
     finally:

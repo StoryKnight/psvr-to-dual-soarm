@@ -56,6 +56,7 @@ class BimanualPipeline:
         self.joints_deg = {
             side: np.array([self.home_deg[joint] for joint in ALL_JOINTS], dtype=float) for side in self.sides
         }
+        self._pose_filt = {side: {"pos": None, "rot": None} for side in self.sides}
         self._last_time = time.perf_counter()
 
     def current_action(self) -> dict[str, float]:
@@ -75,13 +76,13 @@ class BimanualPipeline:
 
     def step(self, packet: dict[str, Any] | None) -> dict[str, float]:
         now = time.perf_counter()
-        dt = max(now - self._last_time, 1e-3)
+        dt = min(max(now - self._last_time, 1e-3), 0.05)
         self._last_time = now
         if packet is None or packet.get("stale"):
             return self.current_action()
 
         for side in self.sides:
-            hand = packet.get(side, {})
+            hand = self._filter_hand(side, packet.get(side, {}))
             arm_deg = self.joints_deg[side][:5]
             ee = self.kinematics[side].forward_kinematics(arm_deg)
             robot_pos = ee[:3, 3].copy()
@@ -115,6 +116,28 @@ class BimanualPipeline:
                         self.joints_deg[side][i] = float(feedback[key])
                     else:
                         self.joints_deg[side][i] = action_to_degrees(float(feedback[key]), joint, self.use_degrees)
+
+    def _filter_hand(self, side: str, hand: dict[str, Any]) -> dict[str, Any]:
+        filtered = dict(hand)
+        if not bool(hand.get("valid", False)):
+            self._pose_filt[side] = {"pos": None, "rot": None}
+            return filtered
+        pos = np.asarray(hand.get("pos", [0.0, 0.0, 0.0]), dtype=float)
+        quat = np.asarray(hand.get("quat_wxyz", [1.0, 0.0, 0.0, 0.0]), dtype=float)
+        rot = Rotation.from_quat([quat[1], quat[2], quat[3], quat[0]])
+        state = self._pose_filt[side]
+        if state["pos"] is None or state["rot"] is None:
+            state["pos"] = pos
+            state["rot"] = rot
+        else:
+            alpha = 0.35
+            state["pos"] = alpha * pos + (1.0 - alpha) * state["pos"]
+            delta = rot * state["rot"].inv()
+            state["rot"] = Rotation.from_rotvec(alpha * delta.as_rotvec()) * state["rot"]
+        quat_xyzw = state["rot"].as_quat()
+        filtered["pos"] = state["pos"].tolist()
+        filtered["quat_wxyz"] = [float(quat_xyzw[3]), float(quat_xyzw[0]), float(quat_xyzw[1]), float(quat_xyzw[2])]
+        return filtered
 
     def _filter(self, previous: np.ndarray, proposed: np.ndarray, dt: float) -> np.ndarray:
         blended = self.ema_alpha * proposed + (1.0 - self.ema_alpha) * previous

@@ -174,7 +174,7 @@ class So101Kinematics:
             current_joint_pos=current_joint_pos,
             desired_ee_pose=desired_ee_pose,
             position_weight=1.0,
-            orientation_weight=0.05,
+            orientation_weight=0.01,
         )
         solved = np.array(solved, dtype=float)
         for i, name in enumerate(self.joint_names):
