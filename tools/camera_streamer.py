@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image, ImageDraw, ImageFont
 
 DEFAULT_VIEWS = ("overhead", "left_wrist", "right_wrist")
+REOPEN_AFTER_S = 2.0
 
 
 def parse_args() -> argparse.Namespace:
@@ -124,6 +125,7 @@ class FrameSource:
         self.test_pattern = test_pattern or not cameras
         self.names = names or list(DEFAULT_VIEWS)
         self.captures = []
+        self.sources: list[int | str] = []
         self._latest: list[bytes | None] = [None] * len(self.names)
         self._locks = [threading.Lock() for _ in self.names]
         self._stop = threading.Event()
@@ -140,11 +142,15 @@ class FrameSource:
                 warmed = warmup_capture(capture)
                 actual_w = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
                 actual_h = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+                fourcc = int(capture.get(cv2.CAP_PROP_FOURCC)) & 0xFFFFFFFF
+                pixel_format = fourcc.to_bytes(4, "little").decode("ascii", "replace")
+                actual_fps = capture.get(cv2.CAP_PROP_FPS)
                 print(
-                    f"{name}: opened camera {camera} at {actual_w}x{actual_h}"
+                    f"{name}: opened camera {camera} at {actual_w}x{actual_h} {pixel_format} {actual_fps:.0f}fps"
                     f"{'' if warmed else ' (no warmup frame yet)'}"
                 )
                 self.captures.append(capture)
+                self.sources.append(source)
             for index in range(len(self.captures)):
                 thread = threading.Thread(target=self._grab_loop, args=(index,), daemon=True)
                 thread.start()
@@ -174,18 +180,41 @@ class FrameSource:
         self.captures.clear()
         self._threads.clear()
 
+    def _reopen(self, index: int) -> None:
+        with self._locks[index]:
+            self.captures[index].release()
+            capture = open_capture(self.sources[index])
+            if capture.isOpened():
+                configure_capture(capture, self.width, self.height, self.fps)
+            self.captures[index] = capture
+
     def _grab_loop(self, index: int) -> None:
         import cv2
 
         period = 1.0 / self.fps
+        name = self.names[index]
+        last_frame = time.monotonic()
+        reported = False
         while not self._stop.is_set():
             started = time.perf_counter()
             with self._locks[index]:
                 ok, frame = self.captures[index].read()
             if ok and frame is not None:
+                last_frame = time.monotonic()
+                if reported:
+                    print(f"{name}: frames resumed", flush=True)
+                    reported = False
                 encoded_ok, encoded = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
                 if encoded_ok:
                     self._latest[index] = encoded.tobytes()
+            elif time.monotonic() - last_frame > REOPEN_AFTER_S:
+                if not reported:
+                    print(f"{name}: no frames from camera {self.sources[index]}, reopening until it recovers", flush=True)
+                    reported = True
+                # Show the placeholder instead of a frozen image that looks live.
+                self._latest[index] = None
+                self._reopen(index)
+                last_frame = time.monotonic()
             sleep_s = period - (time.perf_counter() - started)
             if sleep_s > 0:
                 time.sleep(sleep_s)

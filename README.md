@@ -13,6 +13,8 @@ Start SteamVR with the headset and both Sense controllers tracked, then:
 .\.venv\Scripts\python.exe windows\psvr2_publisher.py --target-ip <LINUX_IP> --port 5555
 ```
 
+`--dry-run` only prints controller values. It sends nothing, so the arms move only with the `--target-ip` command.
+
 Hold L1/R1 to clutch. L2/R2 close the grippers.
 
 `--camera` still drives the optional OpenVR overlay. For troubleshooting, use the Desktop+ viewer windows instead:

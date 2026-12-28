@@ -60,22 +60,20 @@ class PoseReceiver:
     def _run(self) -> None:
         assert self._sock is not None
         while not self._stop.is_set():
-            newest = None
-            while True:
-                try:
-                    payload, _addr = self._sock.recvfrom(65535)
-                except socket.timeout:
-                    break
-                except OSError:
-                    return
-                try:
-                    packet = json.loads(payload.decode("utf-8"))
-                except (UnicodeDecodeError, json.JSONDecodeError):
-                    continue
-                if not isinstance(packet, dict) or "left" not in packet or "right" not in packet:
-                    continue
-                newest = packet
-            if newest is not None:
-                with self._lock:
-                    self._latest = newest
-                    self._latest_mono = time.monotonic()
+            try:
+                payload, _addr = self._sock.recvfrom(65535)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            try:
+                packet = json.loads(payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            if not isinstance(packet, dict) or "left" not in packet or "right" not in packet:
+                continue
+            # Publish every packet immediately. Waiting for the socket to go quiet
+            # starves readers, because a 60 Hz stream never pauses that long.
+            with self._lock:
+                self._latest = packet
+                self._latest_mono = time.monotonic()

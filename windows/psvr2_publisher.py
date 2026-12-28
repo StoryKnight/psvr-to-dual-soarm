@@ -63,8 +63,11 @@ def main() -> int:
             overlay = CameraOverlay(args.camera)
             overlay.start()
             print(f"Camera overlay enabled: {args.camera}")
-        if not args.dry_run:
+        if args.dry_run:
+            print("Dry run: printing only. Nothing is sent to the arm host.")
+        else:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            print(f"Sending poses to {args.target_ip}:{args.port}")
         period = 1.0 / max(args.rate_hz, 1.0)
         seq = 0
         start = time.perf_counter()

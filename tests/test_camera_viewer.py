@@ -51,6 +51,56 @@ def test_placeholder_jpeg_starts_with_jpeg_marker():
     assert payload[:2] == b"\xff\xd8"
 
 
+def test_silent_camera_is_reopened():
+    import time
+    from unittest import mock
+
+    import camera_streamer
+
+    # OpenCV is only installed on the Linux host, so the test does not need it.
+    fake_cv2 = mock.MagicMock()
+    fake_cv2.imencode.return_value = (True, mock.Mock(tobytes=lambda: b"\xff\xd8"))
+
+    class FakeCapture:
+        def __init__(self, working):
+            self.working = working
+
+        def isOpened(self):
+            return True
+
+        def read(self):
+            return (True, object()) if self.working else (False, None)
+
+        def set(self, *_args):
+            return True
+
+        def get(self, *_args):
+            return 0.0
+
+        def release(self):
+            pass
+
+    opened = []
+
+    def fake_open(source):
+        opened.append(source)
+        return FakeCapture(working=len(opened) > 1)
+
+    with (
+        mock.patch.dict(sys.modules, {"cv2": fake_cv2}),
+        mock.patch.object(camera_streamer, "open_capture", fake_open),
+        mock.patch.object(camera_streamer, "REOPEN_AFTER_S", 0.1),
+    ):
+        source = FrameSource(["0"], ["right_wrist"], False, fps=30)
+        deadline = time.monotonic() + 3
+        while source._latest[0] is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        recovered = source._latest[0] is not None
+        source.close()
+    assert recovered
+    assert opened == [0, 0]
+
+
 def test_hardware_source_serves_placeholder_until_first_frame():
     source = FrameSource.__new__(FrameSource)
     source.test_pattern = False

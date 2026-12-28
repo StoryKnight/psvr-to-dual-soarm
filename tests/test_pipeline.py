@@ -130,6 +130,41 @@ def test_stalled_step_clamps_joint_delta():
         assert abs(after[key] - before[key]) <= max_delta
 
 
+def test_continuous_stream_moves_arm():
+    import socket
+
+    receiver = PoseReceiver(port=5566)
+    pipeline = BimanualPipeline(arms="left", prefer_placo=False)
+    rest = pipeline.current_action()
+    idle = {"valid": False, "pos": [0, 0, 0], "quat_wxyz": [1, 0, 0, 0], "trigger": 0.0, "grip": 0.0, "menu": False}
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    seen = set()
+    receiver.start()
+    try:
+        # No gap in the stream ever reaches the receiver's 50 ms socket timeout.
+        for seq in range(60):
+            left = {
+                "valid": True,
+                "pos": [0.0, 1.0, -0.3 - 0.002 * seq],
+                "quat_wxyz": [1, 0, 0, 0],
+                "trigger": 1.0,
+                "grip": 1.0,
+                "menu": False,
+            }
+            sock.sendto(encode_packet(make_packet(seq, left, idle)), ("127.0.0.1", 5566))
+            time.sleep(1 / 60)
+            packet = receiver.latest()
+            if packet is not None and not packet["stale"]:
+                seen.add(packet["seq"])
+            action = pipeline.step(packet)
+    finally:
+        receiver.stop()
+        sock.close()
+    assert len(seen) > 50
+    assert abs(action["shoulder_lift.pos"] - rest["shoulder_lift.pos"]) > 1.0
+    assert action["gripper.pos"] < 80.0
+
+
 def test_watchdog_marks_stale():
     receiver = PoseReceiver(port=5565, watchdog_s=0.05)
     receiver.start()
