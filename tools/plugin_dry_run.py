@@ -25,8 +25,18 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def format_hand(label: str, hand: dict, clutch) -> str:
+    x, y, z = (float(v) for v in hand.get("pos", (0.0, 0.0, 0.0)))
+    state = "off" if clutch is None else "HELD" if clutch.engaged else "open"
+    return (
+        f"{label} valid={hand.get('valid')} pos=({x:+.2f},{y:+.2f},{z:+.2f}) "
+        f"grip={float(hand.get('grip', 0.0)):.2f} trig={float(hand.get('trigger', 0.0)):.2f} clutch={state}"
+    )
+
+
 def main() -> int:
     args = parse_args()
+    print("Arm joints change only while L1/R1 is held (clutch=HELD). L2/R2 moves the gripper.")
     receiver = PoseReceiver(port=args.port)
     pipeline = BimanualPipeline(arms=args.arms, prefer_placo=args.prefer_placo)
     receiver.start()
@@ -49,8 +59,8 @@ def main() -> int:
                 age_txt = "none" if age_s is None else f"{float(age_s):.3f}s"
                 print(
                     f"seq={seq} age={age_txt} stale={stale} "
-                    f"L valid={left.get('valid')} grip={float(left.get('grip', 0.0)):.2f} "
-                    f"R valid={right.get('valid')} grip={float(right.get('grip', 0.0)):.2f} "
+                    f"{format_hand('L', left, pipeline.clutch.get('left'))} "
+                    f"{format_hand('R', right, pipeline.clutch.get('right'))} "
                     f"{preview}",
                     flush=True,
                 )
