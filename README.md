@@ -15,10 +15,10 @@ Start SteamVR with the headset and both Sense controllers tracked, then:
 
 Hold L1/R1 to clutch. L2/R2 close the grippers.
 
-`--camera` is reserved for the headset overlay. Use `test` or an MJPEG URL:
+`--camera` still drives the optional OpenVR overlay. For troubleshooting, use the Desktop+ viewer windows instead:
 
 ```powershell
-.\.venv\Scripts\python.exe windows\psvr2_publisher.py --dry-run --camera test
+.\.venv\Scripts\python.exe windows\camera_viewer.py --base-url http://<LINUX_IP>:5566
 ```
 
 ## Linux teleoperator
@@ -54,14 +54,25 @@ Record with `python tools/hardware_trial.py --arms both --record` or `lerobot-re
 
 ## Camera overlay stream
 
-On the arm host:
+Pose UDP stays on port 5555. Camera video uses port 5566.
+
+On the arm host, list cameras if needed, then stream the overhead and both wrist views:
+
+```bash
+python tools/camera_streamer.py --list
+python tools/camera_streamer.py --overhead 0 --left-wrist 2 --right-wrist 4 --port 5566
+```
+
+For a no-hardware check:
 
 ```bash
 python tools/camera_streamer.py --test-pattern --port 5566
 ```
 
-Then on Windows:
+On Windows, open the three Desktop+ capture windows:
 
 ```powershell
-.\.venv\Scripts\python.exe windows\psvr2_publisher.py --target-ip <LINUX_IP> --camera http://<LINUX_IP>:5566/cam/test
+.\.venv\Scripts\python.exe windows\camera_viewer.py --base-url http://<LINUX_IP>:5566
 ```
+
+The windows are titled `PSVR2 Overhead`, `PSVR2 Left Wrist`, and `PSVR2 Right Wrist`. In Desktop+, add one overlay per window, set Capture Method to Graphics Capture, and select that window as the source.
