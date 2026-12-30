@@ -40,7 +40,8 @@ class ArmClutch:
     scale: float = 0.5
     grip_threshold: float = 0.5
     workspace: dict[str, list[float]] = field(
-        default_factory=lambda: {"min": [0.08, -0.28, 0.02], "max": [0.45, 0.28, 0.42]}
+        # Covers the SO-101 reach. The old x max of 0.45 m stopped about 3 cm short of full extension.
+        default_factory=lambda: {"min": [0.02, -0.40, 0.02], "max": [0.50, 0.40, 0.52]}
     )
     engaged: bool = False
     vr_anchor_pos: np.ndarray | None = None

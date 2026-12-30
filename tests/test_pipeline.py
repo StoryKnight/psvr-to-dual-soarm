@@ -95,8 +95,8 @@ def test_clutch_moves_when_grip_held():
     }
     action = pipeline.step(moved)
     assert action["left_shoulder_pan.pos"] != rest["left_shoulder_pan.pos"] or action["left_elbow_flex.pos"] != rest["left_elbow_flex.pos"]
-    assert rest["right_gripper.pos"] == 100.0
-    assert action["right_gripper.pos"] < rest["right_gripper.pos"]
+    assert rest["right_gripper.pos"] == 0.0
+    assert action["right_gripper.pos"] > rest["right_gripper.pos"]
 
 
 def test_stalled_step_clamps_joint_delta():
@@ -162,7 +162,42 @@ def test_continuous_stream_moves_arm():
         sock.close()
     assert len(seen) > 50
     assert abs(action["shoulder_lift.pos"] - rest["shoulder_lift.pos"]) > 1.0
-    assert action["gripper.pos"] < 80.0
+    assert action["gripper.pos"] > 20.0
+
+
+def test_partial_trigger_opens_gripper_part_way():
+    pipeline = BimanualPipeline(arms="left", prefer_placo=False)
+    packet = {
+        "stale": False,
+        "left": {
+            "valid": True,
+            "pos": [0.0, 1.0, -0.3],
+            "quat_wxyz": [1.0, 0.0, 0.0, 0.0],
+            "trigger": 0.25,
+            "grip": 0.0,
+            "menu": False,
+        },
+        "right": {"valid": False, "pos": [0, 0, 0], "quat_wxyz": [1, 0, 0, 0], "trigger": 0.0, "grip": 0.0, "menu": False},
+    }
+    action = pipeline.step(packet)
+    assert action["gripper.pos"] == 25.0
+    packet["left"]["trigger"] = 0.0
+    assert pipeline.step(packet)["gripper.pos"] == 0.0
+
+
+def test_feedback_seeds_joints_until_clutch():
+    pipeline = BimanualPipeline(arms="left", prefer_placo=False)
+    pipeline.apply_feedback({"shoulder_lift.pos": 20.0, "gripper.pos": 40.0})
+    action = pipeline.current_action()
+    assert action["shoulder_lift.pos"] == 20.0
+    assert action["gripper.pos"] == 40.0
+
+
+def test_workspace_allows_forward_reach():
+    from lerobot_teleoperator_psvr2.mapping import ArmClutch
+
+    clutch = ArmClutch()
+    assert clutch.workspace["max"][0] >= 0.48
 
 
 def test_watchdog_marks_stale():

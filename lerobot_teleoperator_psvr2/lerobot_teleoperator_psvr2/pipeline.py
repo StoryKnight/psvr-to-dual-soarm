@@ -49,7 +49,7 @@ class BimanualPipeline:
         self.max_deg_per_sec = max_deg_per_sec
         self.joint_signs = joint_signs or {}
         self.joint_offsets = joint_offsets or {}
-        self.home_deg = home_deg or {joint: 0.0 for joint in ARM_JOINTS} | {"gripper": 100.0}
+        self.home_deg = home_deg or {joint: 0.0 for joint in ARM_JOINTS} | {"gripper": 0.0}
         self.sides = SIDES if arms == "both" else (arms,)
         self.kinematics = {side: So101Kinematics(urdf_path, prefer_placo=prefer_placo) for side in self.sides}
         self.clutch = {side: ArmClutch(scale=scale, grip_threshold=grip_threshold) for side in self.sides}
@@ -98,11 +98,9 @@ class BimanualPipeline:
                 self.joints_deg[side] = self._filter(self.joints_deg[side], proposed, dt)
             trigger = float(hand.get("trigger", 0.0)) if hand.get("valid", False) else None
             if trigger is not None:
-                # Trigger 0 opens, 1 closes. LeRobot gripper actions are 0-100.
-                gripper = 100.0 * (1.0 - trigger)
-                proposed = self.joints_deg[side].copy()
-                proposed[5] = gripper
-                self.joints_deg[side] = self._filter(self.joints_deg[side], proposed, dt)
+                # L2/R2 are analog 0-1. Released keeps the gripper closed; a partial pull opens it part way.
+                # LeRobot gripper actions are 0 closed to 100 open.
+                self.joints_deg[side][5] = 100.0 * float(np.clip(trigger, 0.0, 1.0))
         return self.current_action()
 
     def apply_feedback(self, feedback: dict[str, Any]) -> None:

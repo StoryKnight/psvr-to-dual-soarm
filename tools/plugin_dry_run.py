@@ -36,7 +36,7 @@ def format_hand(label: str, hand: dict, clutch) -> str:
 
 def main() -> int:
     args = parse_args()
-    print("Arm joints change only while L1/R1 is held (clutch=HELD). L2/R2 moves the gripper.")
+    print("Arm joints change only while L1/R1 is held (clutch=HELD). L2/R2 opens the gripper; released is closed.")
     receiver = PoseReceiver(port=args.port)
     pipeline = BimanualPipeline(arms=args.arms, prefer_placo=args.prefer_placo)
     receiver.start()

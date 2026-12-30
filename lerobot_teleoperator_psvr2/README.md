@@ -12,6 +12,8 @@ lerobot-teleoperate \
   --teleop.arms=left
 ```
 
+Hold L1/R1 to clutch. L2/R2 open the grippers: released is closed, and a partial pull opens part way.
+
 After the single-arm trial:
 
 ```bash

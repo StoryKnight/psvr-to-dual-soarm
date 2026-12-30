@@ -6,7 +6,9 @@ Windows publishes raw controller poses. The Linux arm host runs the `psvr2_biman
 
 ## Windows publisher
 
-Start SteamVR with the headset and both Sense controllers tracked, then:
+Start SteamVR with the headset and both Sense controllers tracked. Minimize the SteamVR dashboard before teleoperating. While the dashboard is open, it takes the controller buttons, and L1/R1 and L2/R2 do not reach the publisher.
+
+Then:
 
 ```powershell
 .\.venv\Scripts\python.exe windows\psvr2_publisher.py --dry-run
@@ -15,7 +17,7 @@ Start SteamVR with the headset and both Sense controllers tracked, then:
 
 `--dry-run` only prints controller values. It sends nothing, so the arms move only with the `--target-ip` command.
 
-Hold L1/R1 to clutch. L2/R2 close the grippers.
+Hold L1/R1 to clutch. L2/R2 are analog: released, the gripper stays closed; a partial pull opens it part way.
 
 `--camera` still drives the optional OpenVR overlay. For troubleshooting, use the Desktop+ viewer windows instead:
 
@@ -52,7 +54,11 @@ lerobot-teleoperate \
   --teleop.arms=both
 ```
 
-Record with `python tools/hardware_trial.py --arms both --record` or `lerobot-record` and the same robot/teleop flags.
+`lerobot-record` can record this teleoperator. No controller button starts or ends an episode. On the Linux keyboard, Right arrow or `n` saves the episode, Left arrow or `r` discards it and records again, and Esc or `q` stops. Recording also ends an episode when `--dataset.episode_time_s` runs out.
+
+```bash
+python tools/hardware_trial.py --arms both --record
+```
 
 ## Camera overlay stream
 

@@ -25,7 +25,7 @@ class PSVR2Bimanual(Teleoperator):
 
     @property
     def feedback_features(self) -> dict[str, type]:
-        return {}
+        return {key: float for key in action_keys(self.config.arms, self.config.bimanual_keys)}
 
     @property
     def is_connected(self) -> bool:
@@ -61,7 +61,7 @@ class PSVR2Bimanual(Teleoperator):
             self.calibrate()
 
     def calibrate(self) -> None:
-        print("PSVR2 teleop ready. Hold L1/R1 to clutch each arm; L2/R2 close the grippers.")
+        print("PSVR2 teleop ready. Hold L1/R1 to clutch each arm; L2/R2 open the grippers.")
 
     def configure(self) -> None:
         return
@@ -74,7 +74,9 @@ class PSVR2Bimanual(Teleoperator):
 
     @check_if_not_connected
     def send_feedback(self, feedback: dict[str, Any]) -> None:
-        return
+        # LeRobot calls this with the measured joints before each get_action().
+        if self._pipeline is not None:
+            self._pipeline.apply_feedback(feedback)
 
     def disconnect(self) -> None:
         if self._receiver is not None:
