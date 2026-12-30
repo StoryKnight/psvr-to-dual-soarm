@@ -65,6 +65,9 @@ python tools/camera_streamer.py --list
 python tools/camera_streamer.py --overhead 0 --left-wrist 2 --right-wrist 4 --port 5566
 ```
 
+The streamer asks each camera for MJPG at 320x240 and 10 fps, so three cameras fit on one USB 2 hub. The viewer windows stay 640x360. Use `--width 640 --height 480 --fps 15` for the larger capture if the cameras are on separate USB controllers.
+
+
 For a no-hardware check:
 
 ```bash

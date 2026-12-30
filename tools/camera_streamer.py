@@ -30,9 +30,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--right-wrist", help="Right wrist camera index or path")
     parser.add_argument("--test-pattern", action="store_true", help="Serve generated frames instead of hardware cameras")
     parser.add_argument("--list", action="store_true", help="List OpenCV camera indices and exit")
-    parser.add_argument("--fps", type=int, default=15)
-    parser.add_argument("--width", type=int, default=640)
-    parser.add_argument("--height", type=int, default=480)
+    parser.add_argument("--fps", type=int, default=10, help="Capture and stream rate. Lower values use less USB bandwidth.")
+    parser.add_argument("--width", type=int, default=320, help="Capture width. The viewer windows stay the same size.")
+    parser.add_argument("--height", type=int, default=240, help="Capture height. The viewer windows stay the same size.")
     return parser.parse_args()
 
 
@@ -90,14 +90,26 @@ def placeholder_jpeg(label: str, width: int = 640, height: int = 360) -> bytes:
     return buffer.getvalue()
 
 
+def fourcc_name(capture) -> str:
+    import cv2
+
+    fourcc = int(capture.get(cv2.CAP_PROP_FOURCC)) & 0xFFFFFFFF
+    return fourcc.to_bytes(4, "little").decode("ascii", "replace")
+
+
 def configure_capture(capture, width: int, height: int, fps: int) -> None:
     import cv2
 
+    # MJPG keeps the camera from sending uncompressed frames over USB.
+    # Set it again after the frame size, because some cameras reset the format then.
     capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
     capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
     capture.set(cv2.CAP_PROP_FPS, fps)
     capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    if fourcc_name(capture) != "MJPG":
+        capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        capture.set(cv2.CAP_PROP_FPS, fps)
 
 
 def warmup_capture(capture, attempts: int = 12) -> bool:
@@ -142,12 +154,16 @@ class FrameSource:
                 warmed = warmup_capture(capture)
                 actual_w = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
                 actual_h = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-                fourcc = int(capture.get(cv2.CAP_PROP_FOURCC)) & 0xFFFFFFFF
-                pixel_format = fourcc.to_bytes(4, "little").decode("ascii", "replace")
+                pixel_format = fourcc_name(capture)
                 actual_fps = capture.get(cv2.CAP_PROP_FPS)
+                warning = ""
+                if pixel_format != "MJPG":
+                    warning = " (not MJPG, this camera is using extra USB bandwidth)"
+                elif actual_fps > self.fps + 1:
+                    warning = f" (camera stayed above the requested {self.fps}fps)"
                 print(
                     f"{name}: opened camera {camera} at {actual_w}x{actual_h} {pixel_format} {actual_fps:.0f}fps"
-                    f"{'' if warmed else ' (no warmup frame yet)'}"
+                    f"{'' if warmed else ' (no warmup frame yet)'}{warning}"
                 )
                 self.captures.append(capture)
                 self.sources.append(source)
